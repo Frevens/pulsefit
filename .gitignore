@@ -32,3 +32,5 @@ htmlcov/
 # Temporary files
 *.swp
 *.log
+
+backup/
