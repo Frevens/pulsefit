@@ -3,6 +3,10 @@ import customtkinter
 from app.ui.top_frame import TopFrame
 from app.ui.bottom_frame import BottomFrame
 
+customtkinter.set_appearance_mode("dark")
+customtkinter.deactivate_automatic_dpi_awareness()
+customtkinter.set_widget_scaling(1.0)  # widget dimensions and text size
+customtkinter.set_window_scaling(1.0)  # window geometry dimensions
 
 class App(customtkinter.CTk):
     def __init__(self):

@@ -1,6 +1,8 @@
 import customtkinter
 
 
+
+
 class TopFrame(customtkinter.CTkFrame):
     def __init__(self, parent):
         super().__init__(
@@ -12,9 +14,11 @@ class TopFrame(customtkinter.CTkFrame):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
+        self._timer_value = 0
+
         self.timer_label = customtkinter.CTkLabel(
             self,
-            text="00:00",
+            text="00:00:00",
             font=("Montserrat ExtraBold", 90),
             text_color="#ffffff"
         )

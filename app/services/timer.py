@@ -1,63 +1,72 @@
-from __future__ import annotations
-
 from typing import Callable, Optional
 
 
-_TIMER_IDS: dict[object, int] = {}
+class Timer:
+    def __init__(self):
+        self._job_id = None
+        self._root = None
+        self._callback = None
+        self._interval_ms = 1000
 
+        self.running = False
+        self.paused = False
 
-def normalize_seconds(value: object) -> int:
-    try:
-        return max(0, int(float(value)))
-    except (TypeError, ValueError):
-        return 0
+    def start(
+        self,
+        root,
+        callback: Callable[[], None],
+        interval_ms: int = 1000
+    ) -> None:
+        """Starts the timer."""
 
+        self.cancel()
 
-def build_timer_sequence(limit_seconds: object, preparation_seconds: object = 0) -> list[int]:
-    limit = normalize_seconds(limit_seconds)
-    preparation = normalize_seconds(preparation_seconds)
+        self._root = root
+        self._callback = callback
+        self._interval_ms = interval_ms
 
-    if preparation <= 0:
-        return list(range(limit + 1))
+        self.running = True
+        self.paused = False
 
-    prep_sequence = list(range(preparation, -1, -1))
-    main_sequence = list(range(limit + 1))
-    return prep_sequence + main_sequence
+        self._schedule()
 
+    def pause(self) -> None:
+        """Pauses the timer."""
 
-def start_timer(limit_seconds: object, update_callback: Optional[Callable[[int], None]], root, interval_ms: int = 1000, preparation_seconds: object = 0) -> list[int]:
-    sequence = build_timer_sequence(limit_seconds, preparation_seconds)
+        if self.running:
+            self.paused = True
 
-    if not sequence:
-        return sequence
+    def resume(self) -> None:
+        """Resumes the timer."""
 
-    cancel_timer(root)
+        if self.running:
+            self.paused = False
 
-    def tick(index: int = 0) -> None:
-        if not is_timer_running(root):
+    def cancel(self) -> None:
+        """Stops the timer."""
+
+        self.running = False
+        self.paused = False
+
+        if self._job_id is not None and self._root is not None:
+            self._root.after_cancel(self._job_id)
+
+        self._job_id = None
+
+    def _schedule(self) -> None:
+        if not self.running:
             return
 
-        if index >= len(sequence):
-            _TIMER_IDS.pop(root, None)
+        self._job_id = self._root.after(
+            self._interval_ms,
+            self._tick
+        )
+
+    def _tick(self) -> None:
+        if not self.running:
             return
 
-        if update_callback is not None:
-            update_callback(sequence[index])
+        if not self.paused:
+            self._callback()
 
-        if index + 1 < len(sequence):
-            job_id = root.after(interval_ms, tick, index + 1)
-            _TIMER_IDS[root] = job_id
-
-    job_id = root.after(0, tick, 0)
-    _TIMER_IDS[root] = job_id
-    return sequence
-
-
-def cancel_timer(root) -> None:
-    job_id = _TIMER_IDS.pop(root, None)
-    if job_id is not None and hasattr(root, "after_cancel"):
-        root.after_cancel(job_id)
-
-
-def is_timer_running(root) -> bool:
-    return root in _TIMER_IDS
+        self._schedule()

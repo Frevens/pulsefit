@@ -1,6 +1,6 @@
 import unittest
 
-from app.services.timer import build_timer_sequence, cancel_timer, is_timer_running, start_timer
+from app.services.timer_engine import build_countdown_sequence, build_timer_sequence, cancel_timer, is_timer_running, start_timer
 
 
 class TimerTests(unittest.TestCase):
@@ -35,6 +35,9 @@ class TimerTests(unittest.TestCase):
 
     def test_build_timer_sequence_handles_negative_values(self):
         self.assertEqual(build_timer_sequence(-2), [0])
+
+    def test_build_countdown_sequence_counts_down_to_zero(self):
+        self.assertEqual(build_countdown_sequence(3), [3, 2, 1, 0])
 
 
 if __name__ == "__main__":

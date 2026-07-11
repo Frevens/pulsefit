@@ -32,5 +32,27 @@ htmlcov/
 # Temporary files
 *.swp
 *.log
+*.tmp
+*.bak
+*.orig
+
+# Local workspace / agent files
+.agent.md
+
+# Runtime app data
+app/data/
 
 backup/
+tools/
+tests/cli_test.py
+
+# Files for future implementation
+/home/frevens/github/pulsefit/app/models/routine.py
+/home/frevens/github/pulsefit/app/models/routine_step.py
+/home/frevens/github/pulsefit/app/models/workout_state.py
+
+
+/home/frevens/github/pulsefit/app/services/workout_engine.py
+app/services/timer_engine.py
+
+app/ui/widgets.py

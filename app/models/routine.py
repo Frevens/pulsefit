@@ -1,10 +1,10 @@
 from dataclasses import dataclass, field
 
-from app.models.exercise_series import ExerciseSeries
+from app.models.routine_step import RoutineStep
 
 
 @dataclass
 class Routine:
     name: str
-    recovery_duration: int
-    series: list[ExerciseSeries] = field(default_factory=list)
+
+    steps: list[RoutineStep] = field(default_factory=list)
