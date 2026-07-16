@@ -11,47 +11,48 @@ The goal of this project is to create a lightweight desktop fitness timer that a
 The project is currently focused on building the core timer functionality and user interface as part of the first project for Boot.dev's backend course. 
 
 
+
 ## Features
 
-### Current
+### Implemented
+✅ Workout timer
+✅ Count up system
+✅ Get Ready countdown
+✅ GUI with CustomTkinter
 
-* [x] Custom graphical interface using CustomTkinter
-* [x] Configurable workout duration
-* [x] Timer count-up system
-* [x] Preparation time option
-* [ ] Sound notifications
-* [ ] Completion animation
-* [ ] Preset workouts
-* [ ] Save and load configurations
+### In Progress
+🚧 Routine creator
+🚧 JSON persistence
+🚧 Exercise sequences
+🎵 Custom sounds
+📊 Workout history
 
-## Planned Features
+### Planned Future
 
-* Create and save custom workout presets
-* Multiple workout intervals
-* Rest periods between exercises
-* Sound customization
-* Workout history
-* Export/import configurations
-* Mobile version in the future
+📱 Mobile version
 
 ## Project Structure
 
 ```
-pulsefit/
+app/
+├── models/
+│   ├── exercise.py
+│   ├── routine.py
+│   └── workout.py
 │
-├── app/
-│   ├── services/
-│   │   └── timer.py
-│   │
-│   └── ui/
-│       └── main_window.py
+├── services/
+│   ├── timer.py
+│   ├── storage.py
+│   └── workout_engine.py
 │
-├── tests/
-│   └── test_timer.py
+├── ui/
+│   ├── main_window.py
+│   ├── top_frame.py
+│   ├── bottom_frame.py
+│   └── routine_editor.py
 │
-├── main.py
-├── requirements.txt
-└── README.md
+└── utils/
+    └── sounds.py
 ```
 
 ## Technologies

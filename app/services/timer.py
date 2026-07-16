@@ -2,22 +2,34 @@ from typing import Callable, Optional
 
 
 class Timer:
+    """A simple tick-based clock.
+
+    The Timer is responsible for marking the passage of real time: every
+    ``interval_ms`` milliseconds (default 1 second) it increments its own
+    ``elapsed_seconds`` counter and reports it to whoever is listening via
+    the ``callback``. It knows nothing about workouts, sets, or countdowns —
+    that logic lives in ``WorkoutEngine``. The Timer only guarantees that,
+    while running and not paused, one second of wall-clock time corresponds
+    to exactly one increment of ``elapsed_seconds``.
+    """
+
     def __init__(self):
         self._job_id = None
         self._root = None
-        self._callback = None
+        self._callback: Optional[Callable[[int], None]] = None
         self._interval_ms = 1000
 
         self.running = False
         self.paused = False
+        self.elapsed_seconds = 0
 
     def start(
         self,
         root,
-        callback: Callable[[], None],
-        interval_ms: int = 1000
+        callback: Callable[[int], None],
+        interval_ms: int = 1000,
     ) -> None:
-        """Starts the timer."""
+        """Starts the timer from zero and begins marking time."""
 
         self.cancel()
 
@@ -27,26 +39,28 @@ class Timer:
 
         self.running = True
         self.paused = False
+        self.elapsed_seconds = 0
 
         self._schedule()
 
     def pause(self) -> None:
-        """Pauses the timer."""
+        """Pauses the timer. Time stops being marked until resumed."""
 
         if self.running:
             self.paused = True
 
     def resume(self) -> None:
-        """Resumes the timer."""
+        """Resumes marking time from where it was paused."""
 
         if self.running:
             self.paused = False
 
     def cancel(self) -> None:
-        """Stops the timer."""
+        """Stops the timer and resets the elapsed time back to zero."""
 
         self.running = False
         self.paused = False
+        self.elapsed_seconds = 0
 
         if self._job_id is not None and self._root is not None:
             self._root.after_cancel(self._job_id)
@@ -59,7 +73,7 @@ class Timer:
 
         self._job_id = self._root.after(
             self._interval_ms,
-            self._tick
+            self._tick,
         )
 
     def _tick(self) -> None:
@@ -67,6 +81,7 @@ class Timer:
             return
 
         if not self.paused:
-            self._callback()
+            self.elapsed_seconds += 1
+            self._callback(self.elapsed_seconds)
 
         self._schedule()

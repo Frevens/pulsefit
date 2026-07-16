@@ -1,10 +1,19 @@
 import json
+from enum import Enum, auto
 from pathlib import Path
+from typing import Callable, Optional
 
 from app.models.exercise import Exercise
-from app.ui.bottom_frame import BottomFrame
-from app.ui.top_frame import TopFrame
 from app.services.timer import Timer
+
+
+def format_duration(total_seconds: int) -> str:
+    """Formats a number of seconds as HH:MM:SS (e.g. 90 -> 00:01:30)."""
+
+    total_seconds = max(0, int(total_seconds))
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
 
 def save_exercise_to_file(exercise: Exercise, folder_path: str | Path | None = None) -> Path:
@@ -24,168 +33,161 @@ def save_exercise_to_file(exercise: Exercise, folder_path: str | Path | None = N
 
     target_path.write_text(json.dumps(payload, indent=2))
     return target_path
-#######   TOP FRAME   ##############
 
-def set_timer(self, value):
-        self._timer_value = normalize_seconds(value)
-        self.timer_label.configure(text=str(value))
 
-def get_timer_value(self):
-    return self._timer_value
+def load_exercise_from_file(name: str, folder_path: str | Path | None = None) -> Exercise:
+    data_folder = Path(folder_path) if folder_path is not None else Path(__file__).resolve().parents[1] / "data"
+    file_path = data_folder / f"{name}.json"
+    payload = json.loads(file_path.read_text())
 
-def start_countdown(self, total_seconds, root):
-    if total_seconds is None:
-        self.set_timer("00:00:00")
-        return
-
-    start_value = normalize_seconds(total_seconds)
-    self._timer_value = start_value
-    self.set_timer(format_duration(start_value))
-
-    start_countdown(
-        start_value,
-        lambda value: self.set_timer(format_duration(value)),
-        root,
-        interval_ms=1000,
+    return Exercise(
+        name=payload.get("name", name),
+        get_ready_duration=int(payload.get("get_ready_duration", 0) or 0),
+        workout_duration=int(payload.get("workout_duration", 0) or 0),
+        rest_duration=int(payload.get("rest_duration", 0) or 0),
+        sets=int(payload.get("sets", 1) or 1),
     )
 
-##########  BOTTOM FRAME  #################
-def start_workout(self):
 
-    exercise = Exercise(
-        ...
-    )
+class WorkoutState(Enum):
+    IDLE = auto()
+    GET_READY = auto()
+    WORKOUT = auto()
+    REST = auto()
+    DONE = auto()
 
-    self.engine.load(exercise)
-    self.engine.start()
 
-def toggle_pause(self):
+class WorkoutEngine:
+    """Drives the top-frame clock through an exercise's phases.
 
-    if self.engine.is_paused:
-        self.engine.resume()
-    else:
-        self.engine.pause()
+    Sequence for N sets:
+        GET_READY (countdown)
+        -> WORKOUT 1 (count up)
+        -> REST (countdown)          <- skipped after the LAST set
+        -> WORKOUT 2 (count up)
+        -> REST (countdown)
+        -> ...
+        -> WORKOUT N (count up)
+        -> DONE
 
-    self.update_buttons()
+    ``on_tick(state, seconds, current_set, total_sets)`` is called every
+    second (and once immediately on every phase change) with the seconds
+    remaining (GET_READY / REST, counting down) or elapsed (WORKOUT,
+    counting up) for the *current* phase.
+    """
 
-def cancel_workout(self):
-    self.pause_button.grid_remove()
-    self.cancel_button.grid_remove()
-    self.start_button.grid(row=0, column=0, columnspan=2, sticky="ew")
-    self.pause_button.configure(text="Pause")
-    self._paused_timer_value = 0
-    cancel_timer(self.winfo_toplevel())
-    if hasattr(self.parent_window, "top_frame"):
-        self.parent_window.top_frame.set_timer("00:00:00")
+    def __init__(
+        self,
+        exercise: Exercise,
+        on_tick: Optional[Callable[[WorkoutState, int, int, int], None]] = None,
+        on_state_change: Optional[Callable[[WorkoutState], None]] = None,
+        on_finish: Optional[Callable[[], None]] = None,
+    ):
+        self.exercise = exercise
+        self.on_tick = on_tick
+        self.on_state_change = on_state_change
+        self.on_finish = on_finish
 
-def save_exercise(self):
-    name = self.name_entry.get().strip()
-    missing_fields = []
-    if not name:
-        missing_fields.append("Name")
-    if not self.workout_duration_entry.get().strip():
-        missing_fields.append("Workout Duration")
-    if not self.get_ready_entry.get().strip():
-        missing_fields.append("Get Ready")
-    if not self.rest_duration_entry.get().strip():
-        missing_fields.append("Rest")
-    if not self.sets_entry.get().strip():
-        missing_fields.append("Sets")
+        self._timer = Timer()
+        self.state = WorkoutState.IDLE
+        self.current_set = 0
+        self._phase_seconds = 0
 
-    if missing_fields:
-        self.highlight_missing_fields(missing_fields)
-        return
+    @property
+    def is_running(self) -> bool:
+        return self._timer.running
 
-    try:
-        workout_duration = int(self.workout_duration_entry.get().strip() or 0)
-        get_ready_duration = int(self.get_ready_entry.get().strip() or 0)
-        rest_duration = int(self.rest_duration_entry.get().strip() or 0)
-        sets = int(self.sets_entry.get().strip() or 0)
-    except ValueError:
-        self.highlight_missing_fields(["Workout Duration", "Get Ready", "Rest", "Sets"])
-        return
+    @property
+    def is_paused(self) -> bool:
+        return self._timer.paused
 
-    exercise = Exercise(
-        name=name,
-        get_ready_duration=get_ready_duration,
-        workout_duration=workout_duration,
-        rest_duration=rest_duration,
-        sets=sets,
-    )
+    @property
+    def is_finished(self) -> bool:
+        return self.state == WorkoutState.DONE
 
-    save_exercise_to_file(exercise)
-    self.clear_field_highlights()
-    self.refresh_saved_exercises()
-    if hasattr(self.parent_window, "top_frame"):
-        self.parent_window.top_frame.set_timer(format_duration(workout_duration))
+    def get_current_duration(self) -> int:
+        return self._phase_seconds
 
-def clear_form(self):
-    self.name_entry.delete(0, "end")
-    self.workout_duration_entry.delete(0, "end")
-    self.get_ready_entry.delete(0, "end")
-    self.rest_duration_entry.delete(0, "end")
-    self.sets_entry.delete(0, "end")
-    self.clear_field_highlights()
+    def start(self, root) -> None:
+        """Begins the workout: get-ready countdown for set 1."""
 
-def highlight_missing_fields(self, missing_fields):
-    for field_name, widget in self._field_widgets.items():
-        if field_name in missing_fields:
-            widget.configure(border_width=2, border_color="#ff6b6b")
-        else:
-            widget.configure(border_width=1, border_color="#4a4a4a")
+        self.current_set = 1
+        self._enter_state(WorkoutState.GET_READY, root)
 
-def clear_field_highlights(self):
-    for widget in self._field_widgets.values():
-        widget.configure(border_width=1, border_color="#4a4a4a")
+    def pause(self) -> None:
+        self._timer.pause()
 
-def refresh_saved_exercises(self):
-    data_dir = Path(__file__).resolve().parents[1] / "data"
-    if not data_dir.exists():
-        self.exercise_selector.configure(values=[])
-        return
+    def resume(self) -> None:
+        self._timer.resume()
 
-    saved_files = sorted(data_dir.glob("*.json"))
-    options = [path.stem for path in saved_files]
-    self.exercise_selector.configure(values=options)
+    def cancel(self) -> None:
+        """Stops everything and resets back to zero, like a reset."""
 
-    if options:
-        self.exercise_selector.set(options[0])
+        self._timer.cancel()
+        self.state = WorkoutState.IDLE
+        self.current_set = 0
+        self._phase_seconds = 0
 
-def load_exercise(self):
-    selected_name = self.exercise_selector.get().strip()
-    if not selected_name:
-        self.highlight_missing_fields(["Exercise Selection"])
-        return
+        if self.on_tick:
+            self.on_tick(self.state, 0, 0, self.exercise.sets)
 
-    data_dir = Path(__file__).resolve().parents[1] / "data"
-    file_path = data_dir / f"{selected_name}.json"
+    def _enter_state(self, state: WorkoutState, root) -> None:
+        self.state = state
 
-    if not file_path.exists():
-        self.highlight_missing_fields(["Exercise Selection"])
-        return
+        if state == WorkoutState.GET_READY:
+            self._phase_seconds = self.exercise.get_ready_duration
+        elif state == WorkoutState.WORKOUT:
+            self._phase_seconds = 0
+        elif state == WorkoutState.REST:
+            self._phase_seconds = self.exercise.rest_duration
+        elif state == WorkoutState.DONE:
+            self._timer.cancel()
+            self._phase_seconds = 0
+            if self.on_state_change:
+                self.on_state_change(self.state)
+            if self.on_tick:
+                self.on_tick(self.state, 0, self.current_set, self.exercise.sets)
+            if self.on_finish:
+                self.on_finish()
+            return
 
-    try:
-        payload = json.loads(file_path.read_text())
-    except (json.JSONDecodeError, OSError):
-        self.highlight_missing_fields(["Exercise Selection"])
-        return
+        if self.on_state_change:
+            self.on_state_change(self.state)
+        if self.on_tick:
+            self.on_tick(self.state, self._phase_seconds, self.current_set, self.exercise.sets)
 
-    self.name_entry.delete(0, "end")
-    self.name_entry.insert(0, payload.get("name", ""))
+        # A 0-second get-ready/rest should skip straight to the next phase
+        # instead of waiting for a full tick.
+        if state in (WorkoutState.GET_READY, WorkoutState.REST) and self._phase_seconds <= 0:
+            self._advance(root)
+            return
 
-    self.workout_duration_entry.delete(0, "end")
-    self.workout_duration_entry.insert(0, str(payload.get("workout_duration", "")))
+        self._timer.start(root, self._on_timer_tick, interval_ms=1000)
 
-    self.get_ready_entry.delete(0, "end")
-    self.get_ready_entry.insert(0, str(payload.get("get_ready_duration", "")))
+    def _on_timer_tick(self, elapsed_seconds: int) -> None:
+        root = self._timer._root
 
-    self.rest_duration_entry.delete(0, "end")
-    self.rest_duration_entry.insert(0, str(payload.get("rest_duration", "")))
+        if self.state in (WorkoutState.GET_READY, WorkoutState.REST):
+            self._phase_seconds -= 1
+            if self.on_tick:
+                self.on_tick(self.state, max(self._phase_seconds, 0), self.current_set, self.exercise.sets)
+            if self._phase_seconds <= 0:
+                self._advance(root)
+        elif self.state == WorkoutState.WORKOUT:
+            self._phase_seconds = elapsed_seconds
+            if self.on_tick:
+                self.on_tick(self.state, self._phase_seconds, self.current_set, self.exercise.sets)
+            if self._phase_seconds >= self.exercise.workout_duration:
+                self._advance(root)
 
-    self.sets_entry.delete(0, "end")
-    self.sets_entry.insert(0, str(payload.get("sets", "")))
-    self.clear_field_highlights()
-
-    if hasattr(self.parent_window, "top_frame"):
-        workout_duration = int(payload.get("workout_duration", 0) or 0)
-        self.parent_window.top_frame.set_timer(format_duration(workout_duration))
+    def _advance(self, root) -> None:
+        if self.state == WorkoutState.GET_READY:
+            self._enter_state(WorkoutState.WORKOUT, root)
+        elif self.state == WorkoutState.WORKOUT:
+            if self.current_set >= self.exercise.sets:
+                self._enter_state(WorkoutState.DONE, root)
+            else:
+                self._enter_state(WorkoutState.REST, root)
+        elif self.state == WorkoutState.REST:
+            self.current_set += 1
+            self._enter_state(WorkoutState.WORKOUT, root)
