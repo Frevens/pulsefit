@@ -13,6 +13,8 @@ RECOVERY_MAX = 900
 REPETITIONS_MIN = 1
 REPETITIONS_MAX = 999
 
-MAX_WORKOUT_DURATION = 60 * 60      # 1 hora
-MAX_REST_DURATION = 10 * 60         # 10 minutos
-MAX_RECOVERY_DURATION = 15 * 60     # 15 minutos
+# Readability aliases for callers that think in terms of maximums. They point
+# at the same values as the ranges above so there is a single source of truth.
+MAX_WORKOUT_DURATION = WORKOUT_MAX      # 1 hora
+MAX_REST_DURATION = REST_MAX            # 10 minutos
+MAX_RECOVERY_DURATION = RECOVERY_MAX    # 15 minutos

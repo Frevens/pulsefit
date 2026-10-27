@@ -3,6 +3,16 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Callable, Optional
 
+from app.models.constants import (
+    GET_READY_MAX,
+    GET_READY_MIN,
+    REPETITIONS_MAX,
+    REPETITIONS_MIN,
+    REST_MAX,
+    REST_MIN,
+    WORKOUT_MAX,
+    WORKOUT_MIN,
+)
 from app.models.exercise import Exercise
 from app.services.timer import Timer
 
@@ -16,12 +26,48 @@ def format_duration(total_seconds: int) -> str:
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
 
+def validate_exercise(exercise: Exercise, require_name: bool = True) -> list[str]:
+    """Returns the invalid attribute names, or an empty list when valid.
+
+    Start and save share the same rules so an exercise that can be saved can
+    always be started (and vice versa).
+    """
+
+    invalid = []
+
+    if require_name and not exercise.name.strip():
+        invalid.append("name")
+    if not GET_READY_MIN <= exercise.get_ready_duration <= GET_READY_MAX:
+        invalid.append("get_ready_duration")
+    if not WORKOUT_MIN <= exercise.workout_duration <= WORKOUT_MAX:
+        invalid.append("workout_duration")
+    if not REST_MIN <= exercise.rest_duration <= REST_MAX:
+        invalid.append("rest_duration")
+    if not REPETITIONS_MIN <= exercise.sets <= REPETITIONS_MAX:
+        invalid.append("sets")
+
+    return invalid
+
+
+def slugify(name: str) -> str:
+    """Turns an exercise name into the filename stem used on disk.
+
+    ``"Push Ups"`` becomes ``"push_ups"`` so that the exercise can always be
+    written to and read from the same file. Falls back to ``"exercise"`` when
+    the name has no usable characters.
+    """
+
+    slug = "".join(
+        ch if ch.isalnum() or ch in {"-", "_"} else "_" for ch in name.lower()
+    ).strip("_")
+    return slug or "exercise"
+
+
 def save_exercise_to_file(exercise: Exercise, folder_path: str | Path | None = None) -> Path:
     data_folder = Path(folder_path) if folder_path is not None else Path(__file__).resolve().parents[1] / "data"
     data_folder.mkdir(parents=True, exist_ok=True)
 
-    slug = "".join(ch if ch.isalnum() or ch in {"-", "_"} else "_" for ch in exercise.name.lower()).strip("_") or "exercise"
-    target_path = data_folder / f"{slug}.json"
+    target_path = data_folder / f"{slugify(exercise.name)}.json"
 
     payload = {
         "name": exercise.name,
@@ -37,7 +83,7 @@ def save_exercise_to_file(exercise: Exercise, folder_path: str | Path | None = N
 
 def load_exercise_from_file(name: str, folder_path: str | Path | None = None) -> Exercise:
     data_folder = Path(folder_path) if folder_path is not None else Path(__file__).resolve().parents[1] / "data"
-    file_path = data_folder / f"{name}.json"
+    file_path = data_folder / f"{slugify(name)}.json"
     payload = json.loads(file_path.read_text())
 
     return Exercise(

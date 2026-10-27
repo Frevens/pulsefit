@@ -1,33 +1,70 @@
 import json
-import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+import pytest
 
 from app.models.exercise import Exercise
-from app.services.exercise_engine import save_exercise_to_file
-from app.services.timer_engine import format_duration
+from app.services.exercise_engine import (
+    format_duration,
+    load_exercise_from_file,
+    save_exercise_to_file,
+    slugify,
+)
 
 
-def test_save_exercise_to_file_writes_json(tmp_path):
-    exercise = Exercise(
-        name="Squats",
-        get_ready_duration=3,
-        workout_duration=20,
-        rest_duration=45,
+def build_exercise(name: str = "Push Ups") -> Exercise:
+    return Exercise(
+        name=name,
+        get_ready_duration=5,
+        workout_duration=90,
+        rest_duration=20,
         sets=3,
     )
 
-    target_path = save_exercise_to_file(exercise, folder_path=tmp_path / "app" / "data")
 
+def test_slugify_produces_stable_file_stems():
+    assert slugify("Push Ups") == "push_ups"
+    assert slugify("Push-Ups!!") == "push-ups"
+    assert slugify("Push_Ups") == "push_ups"
+    assert slugify("  PUSH UPS  ") == "push_ups"
+    assert slugify("***") == "exercise"
+
+
+def test_save_exercise_writes_slugged_json_file(tmp_path):
+    exercise = build_exercise()
+
+    target_path = save_exercise_to_file(exercise, folder_path=tmp_path)
+
+    assert target_path == tmp_path / "push_ups.json"
     assert target_path.exists()
 
     payload = json.loads(target_path.read_text())
-    assert payload["name"] == "Squats"
-    assert payload["rest_duration"] == 45
-    assert payload["sets"] == 3
+    assert payload == {
+        "name": "Push Ups",
+        "get_ready_duration": 5,
+        "workout_duration": 90,
+        "rest_duration": 20,
+        "sets": 3,
+    }
+
+
+def test_save_then_load_roundtrip_using_the_display_name(tmp_path):
+    """Regression: saving "Push Ups" then loading it used to miss the file.
+
+    The selector shows the slug ("push_ups") while the name field shows
+    "Push Ups"; both must resolve to the same JSON file.
+    """
+
+    exercise = build_exercise()
+    saved_path = save_exercise_to_file(exercise, folder_path=tmp_path)
+
+    assert load_exercise_from_file("Push Ups", folder_path=tmp_path) == exercise
+    assert load_exercise_from_file("PUSH UPS", folder_path=tmp_path) == exercise
+    assert load_exercise_from_file(saved_path.stem, folder_path=tmp_path) == exercise
+
+
+def test_load_exercise_from_missing_file_raises_file_not_found(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        load_exercise_from_file("Does Not Exist", folder_path=tmp_path)
 
 
 def test_format_duration_returns_hhmmss_string():

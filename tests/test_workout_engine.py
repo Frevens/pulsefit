@@ -1,78 +1,146 @@
-import sys
-from pathlib import Path
-from unittest.mock import patch
-
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
 from app.models.exercise import Exercise
-from app.models.routine import Routine
-from app.models.routine_step import RoutineStep
-from app.models.workout_state import WorkoutState
-from app.services.workout_engine import WorkoutEngine
-from app.ui.bottom_frame import BottomFrame
+from app.services.exercise_engine import WorkoutEngine, WorkoutState
 
 
-def build_engine():
-    exercise = Exercise(
-        name="Push Ups",
-        get_ready_duration=3,
-        workout_duration=18,
-        rest_duration=5,
-        sets=2,
+def build_exercise(**overrides) -> Exercise:
+    values = {
+        "name": "Push Ups",
+        "get_ready_duration": 2,
+        "workout_duration": 5,
+        "rest_duration": 2,
+        "sets": 2,
+    }
+    values.update(overrides)
+    return Exercise(**values)
+
+
+def test_workout_takes_exactly_the_expected_number_of_seconds(fake_root):
+    """2s get-ready + 5s workout + 2s rest + 5s workout = 14s.
+
+    Regression test: duplicating timer chains made this finish in ~9 seconds.
+    """
+
+    engine = WorkoutEngine(build_exercise())
+    engine.start(fake_root)
+
+    expected_seconds = 2 + 5 + 2 + 5
+
+    for _ in range(expected_seconds - 1):
+        fake_root.run_second()
+        assert engine.is_finished is False
+        assert fake_root.pending == 1
+
+    fake_root.run_second()
+
+    assert engine.is_finished is True
+    assert fake_root.pending == 0
+
+
+def test_state_sequence_runs_get_ready_workout_rest_workout_done(fake_root):
+    transitions = []
+    engine = WorkoutEngine(
+        build_exercise(),
+        on_state_change=lambda state: transitions.append(
+            (state.name, engine.current_set)
+        ),
     )
-    routine = Routine(name="Sample Routine", steps=[RoutineStep(exercise=exercise, transition_duration=1)])
-    return WorkoutEngine(routine)
+
+    engine.start(fake_root)
+
+    for _ in range(2 + 5 + 2 + 5):
+        fake_root.run_second()
+        if engine.is_finished:
+            break
+
+    assert transitions == [
+        ("GET_READY", 1),
+        ("WORKOUT", 1),
+        ("REST", 1),
+        ("WORKOUT", 2),
+        ("DONE", 2),
+    ]
 
 
-def test_engine_starts_idle_until_started():
-    engine = build_engine()
+def test_zero_get_ready_and_rest_are_skipped_without_extra_ticks(fake_root):
+    engine = WorkoutEngine(
+        build_exercise(get_ready_duration=0, workout_duration=3, rest_duration=0)
+    )
 
-    assert engine.current_state == WorkoutState.GET_READY
-    assert engine.is_running is False
-    assert engine.is_paused is False
-    assert engine.is_finished is False
-    assert engine.get_current_duration() == 3
+    engine.start(fake_root)
+    assert engine.state == WorkoutState.WORKOUT
+    assert engine.current_set == 1
+
+    for _ in range(3 + 3 - 1):
+        fake_root.run_second()
+        assert engine.is_finished is False
+        assert fake_root.pending == 1
+
+    fake_root.run_second()
+
+    assert engine.is_finished is True
+    assert engine.current_set == 2
+    assert fake_root.pending == 0
 
 
-def test_engine_advances_from_get_ready_to_workout_after_ticks():
-    engine = build_engine()
-    engine.start()
+def test_pause_freezes_the_workout_clock_until_resumed(fake_root):
+    engine = WorkoutEngine(
+        build_exercise(
+            get_ready_duration=0,
+            workout_duration=3,
+            rest_duration=0,
+            sets=1,
+        )
+    )
 
+    engine.start(fake_root)
+    fake_root.run_second()
+
+    assert engine.state == WorkoutState.WORKOUT
+    assert engine.get_current_duration() == 1
+
+    engine.pause()
     for _ in range(3):
-        engine.tick()
+        fake_root.run_second()
 
-    assert engine.current_state == WorkoutState.WORKOUT
-    assert engine.elapsed_seconds == 0
-    assert engine.get_current_duration() == 18
+    assert engine.is_paused is True
+    assert engine.get_current_duration() == 1
+
+    engine.resume()
+    fake_root.run_second()
+    fake_root.run_second()
+
+    assert engine.is_finished is True
 
 
-def test_pause_button_cancels_timer_and_updates_state():
-    frame = BottomFrame.__new__(BottomFrame)
+def test_cancel_resets_engine_and_stops_the_timer(fake_root):
+    ticks = []
+    engine = WorkoutEngine(build_exercise(get_ready_duration=3), on_tick=lambda *args: ticks.append(args))
 
-    class DummyButton:
-        def __init__(self, text):
-            self.text = text
+    engine.start(fake_root)
+    fake_root.run_second()
 
-        def cget(self, name):
-            if name == "text":
-                return self.text
-            return None
+    engine.cancel()
 
-        def configure(self, **kwargs):
-            if "text" in kwargs:
-                self.text = kwargs["text"]
+    assert engine.state == WorkoutState.IDLE
+    assert engine.current_set == 0
+    assert engine.is_running is False
+    assert fake_root.pending == 0
+    assert ticks[-1][0] == WorkoutState.IDLE
 
-    frame.pause_button = DummyButton("Pause")
-    frame.cancel_button = DummyButton("")
-    frame.start_button = DummyButton("")
-    frame.parent_window = type("Parent", (), {})()
-    frame.winfo_toplevel = lambda: object()
-    frame._engine = None
+    fake_root.run_second()
+    assert engine.state == WorkoutState.IDLE
 
-    with patch("app.ui.bottom_frame.cancel_timer") as cancel_timer_mock:
-        frame.toggle_pause()
 
-    assert frame.pause_button.text == "Resume"
-    cancel_timer_mock.assert_called_once()
+def test_on_finish_is_called_once_when_the_workout_ends(fake_root):
+    finished_calls = []
+    engine = WorkoutEngine(
+        build_exercise(get_ready_duration=0, workout_duration=1, rest_duration=0, sets=1),
+        on_finish=lambda: finished_calls.append(True),
+    )
+
+    engine.start(fake_root)
+    fake_root.run_second()
+    fake_root.run_second()
+
+    assert engine.is_finished is True
+    assert finished_calls == [True]

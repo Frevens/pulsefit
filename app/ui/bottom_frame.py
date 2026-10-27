@@ -9,7 +9,25 @@ from app.services.exercise_engine import (
     WorkoutState,
     format_duration,
     save_exercise_to_file,
+    slugify,
+    validate_exercise,
 )
+
+
+_FIELD_LABELS = {
+    "name": "Name",
+    "get_ready_duration": "Get Ready",
+    "workout_duration": "Workout Duration",
+    "rest_duration": "Rest",
+    "sets": "Sets",
+}
+
+_NUMERIC_FIELDS = {
+    "Workout Duration": "workout_duration",
+    "Get Ready": "get_ready_duration",
+    "Rest": "rest_duration",
+    "Sets": "sets",
+}
 
 
 class BottomFrame(customtkinter.CTkFrame):
@@ -305,44 +323,9 @@ class BottomFrame(customtkinter.CTkFrame):
     # ------------------------------------------------------------------
 
     def start_workout(self):
-        name = self.name_entry.get().strip() or "Exercise"
-
-        missing_fields = []
-        if not self.workout_duration_entry.get().strip():
-            missing_fields.append("Workout Duration")
-        if not self.get_ready_entry.get().strip():
-            missing_fields.append("Get Ready")
-        if not self.rest_duration_entry.get().strip():
-            missing_fields.append("Rest")
-        if not self.sets_entry.get().strip():
-            missing_fields.append("Sets")
-
-        if missing_fields:
-            self.highlight_missing_fields(missing_fields)
+        exercise = self._exercise_from_form(require_name=False)
+        if exercise is None:
             return
-
-        try:
-            workout_duration = int(self.workout_duration_entry.get().strip())
-            get_ready_duration = int(self.get_ready_entry.get().strip())
-            rest_duration = int(self.rest_duration_entry.get().strip())
-            sets = int(self.sets_entry.get().strip())
-        except ValueError:
-            self.highlight_missing_fields(["Workout Duration", "Get Ready", "Rest", "Sets"])
-            return
-
-        if workout_duration <= 0 or sets <= 0:
-            self.highlight_missing_fields(["Workout Duration", "Sets"])
-            return
-
-        self.clear_field_highlights()
-
-        exercise = Exercise(
-            name=name,
-            get_ready_duration=get_ready_duration,
-            workout_duration=workout_duration,
-            rest_duration=rest_duration,
-            sets=sets,
-        )
 
         self._engine = WorkoutEngine(
             exercise,
@@ -389,8 +372,15 @@ class BottomFrame(customtkinter.CTkFrame):
             return
 
         top_frame.set_timer(format_duration(seconds))
-        if state in (WorkoutState.WORKOUT, WorkoutState.REST) and total_sets:
+        active_states = (
+            WorkoutState.GET_READY,
+            WorkoutState.WORKOUT,
+            WorkoutState.REST,
+        )
+        if state in active_states and total_sets:
             top_frame.set_sets_progress(f"Set {current_set}/{total_sets}")
+        else:
+            top_frame.set_sets_progress("")
 
     def _on_engine_state_change(self, state):
         top_frame = getattr(self.parent_window, "top_frame", None)
@@ -406,6 +396,7 @@ class BottomFrame(customtkinter.CTkFrame):
         top_frame.set_state(labels.get(state, ""))
 
     def _on_engine_finish(self):
+        self._engine = None
         self.pause_button.grid_remove()
         self.cancel_button.grid_remove()
         self.start_button.grid(row=0, column=0, columnspan=2, sticky="ew")
@@ -415,49 +406,71 @@ class BottomFrame(customtkinter.CTkFrame):
     # Form handling (save / load / clear)
     # ------------------------------------------------------------------
 
-    def save_exercise(self):
-        name = self.name_entry.get().strip()
+    def _exercise_from_form(self, require_name: bool):
+        """Reads and validates the form. Returns ``None`` when invalid."""
+
+        raw_values = {
+            "Name": self.name_entry.get().strip(),
+            "Workout Duration": self.workout_duration_entry.get().strip(),
+            "Get Ready": self.get_ready_entry.get().strip(),
+            "Rest": self.rest_duration_entry.get().strip(),
+            "Sets": self.sets_entry.get().strip(),
+        }
+
         missing_fields = []
-        if not name:
+        if require_name and not raw_values["Name"]:
             missing_fields.append("Name")
-        if not self.workout_duration_entry.get().strip():
-            missing_fields.append("Workout Duration")
-        if not self.get_ready_entry.get().strip():
-            missing_fields.append("Get Ready")
-        if not self.rest_duration_entry.get().strip():
-            missing_fields.append("Rest")
-        if not self.sets_entry.get().strip():
-            missing_fields.append("Sets")
+        for label in _NUMERIC_FIELDS:
+            if not raw_values[label]:
+                missing_fields.append(label)
 
         if missing_fields:
             self.highlight_missing_fields(missing_fields)
-            return
+            return None
 
-        try:
-            workout_duration = int(self.workout_duration_entry.get().strip() or 0)
-            get_ready_duration = int(self.get_ready_entry.get().strip() or 0)
-            rest_duration = int(self.rest_duration_entry.get().strip() or 0)
-            sets = int(self.sets_entry.get().strip() or 0)
-        except ValueError:
-            self.highlight_missing_fields(["Workout Duration", "Get Ready", "Rest", "Sets"])
-            return
+        parsed_values = {}
+        non_numeric_fields = []
+        for label, attribute in _NUMERIC_FIELDS.items():
+            try:
+                parsed_values[attribute] = int(raw_values[label])
+            except ValueError:
+                non_numeric_fields.append(label)
+
+        if non_numeric_fields:
+            self.highlight_missing_fields(non_numeric_fields)
+            return None
 
         exercise = Exercise(
-            name=name,
-            get_ready_duration=get_ready_duration,
-            workout_duration=workout_duration,
-            rest_duration=rest_duration,
-            sets=sets,
+            name=raw_values["Name"] or "Exercise",
+            **parsed_values,
         )
 
-        save_exercise_to_file(exercise)
-        self.clear_field_highlights()
-        self.refresh_saved_exercises()
-        self.exercise_selector.set(exercise.name)
+        invalid_attributes = validate_exercise(exercise, require_name=require_name)
+        if invalid_attributes:
+            self.highlight_missing_fields(
+                [_FIELD_LABELS[attribute] for attribute in invalid_attributes]
+            )
+            return None
 
-        top_frame = getattr(self.parent_window, "top_frame", None)
-        if top_frame is not None:
-            top_frame.set_timer(format_duration(workout_duration))
+        self.clear_field_highlights()
+        return exercise
+
+    def save_exercise(self):
+        exercise = self._exercise_from_form(require_name=True)
+        if exercise is None:
+            return
+
+        target_path = save_exercise_to_file(exercise)
+        self.refresh_saved_exercises()
+        # The selector stores the file stem (the slug), not the display name:
+        # that is what load_exercise uses to build the path.
+        self.exercise_selector.set(target_path.stem)
+
+        # Do not overwrite the clock while a workout is running (or paused).
+        if self._engine is None:
+            top_frame = getattr(self.parent_window, "top_frame", None)
+            if top_frame is not None:
+                top_frame.set_timer(format_duration(exercise.workout_duration))
 
     def clear_form(self):
         self.name_entry.delete(0, "end")
@@ -500,7 +513,7 @@ class BottomFrame(customtkinter.CTkFrame):
             return
 
         data_dir = Path(__file__).resolve().parents[1] / "data"
-        file_path = data_dir / f"{selected_name}.json"
+        file_path = data_dir / f"{slugify(selected_name)}.json"
 
         if not file_path.exists():
             self.highlight_missing_fields(["Exercise Selection"])

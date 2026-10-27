@@ -80,8 +80,15 @@ class Timer:
         if not self.running:
             return
 
-        if not self.paused:
-            self.elapsed_seconds += 1
-            self._callback(self.elapsed_seconds)
+        if self.paused:
+            self._schedule()
+            return
 
+        self.elapsed_seconds += 1
+
+        # Schedule the next tick *before* invoking the callback. The callback
+        # may restart the timer (the workout engine does exactly that on every
+        # phase change); scheduling afterwards would leave two independent
+        # tick chains running, making the clock advance twice as fast.
         self._schedule()
+        self._callback(self.elapsed_seconds)
