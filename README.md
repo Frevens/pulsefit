@@ -31,6 +31,35 @@ Each exercise runs through a simple set of phases:
 
 `GET READY → WORKOUT 1 → REST → WORKOUT 2 → REST → … → WORKOUT N → DONE`
 
+## Saving and Loading Exercises
+
+There is no "New Exercise" button — an exercise is just the form in the bottom panel, and saving it creates the preset.
+
+**To save an exercise:**
+
+1. Fill in every field: **Name**, **Workout Duration**, **Get Ready**, **Rest**, and **Sets**.
+2. Click **Save**.
+3. The preset is written to `app/data/<name>.json`, appears in the exercise dropdown, and is selected there.
+
+**To load one:** pick a preset in the dropdown and click **Load**. The form is filled with the stored values and the clock is set to that workout duration.
+
+Field rules:
+
+| Field | Unit | Allowed range |
+| --- | --- | --- |
+| Name | text | required |
+| Get Ready | seconds | 5–20 |
+| Workout Duration | seconds | 1–3600 |
+| Rest | seconds | 0–600 |
+| Sets | count | 1–999 |
+
+Notes:
+
+- Empty or out-of-range fields are outlined in red and nothing is saved. The allowed ranges live in [`app/models/constants.py`](app/models/constants.py).
+- The dropdown lists the file name, which is the name slugified: `Push Ups` is stored and listed as `push_ups`.
+- Saving a name that already exists overwrites that preset.
+- `app/data/` is gitignored, so presets stay local to your machine.
+
 ## Current Status
 
 🚧 **Development in progress**
