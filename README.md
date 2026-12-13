@@ -12,8 +12,8 @@ Configure a get-ready countdown, a workout duration, a rest period, and the numb
 ## Screenshots
 
 <p align="center">
-  <img src="screenshots/start.JPG" alt="PulseFit main window with an empty exercise form" width="45%">
-  <img src="screenshots/Exercise.JPG" alt="PulseFit with a saved burpees exercise loaded" width="45%">
+  <img src="screenshots/start.png" alt="PulseFit main window with an empty exercise form" width="45%">
+  <img src="screenshots/Exercise.png" alt="PulseFit with a saved burpees exercise loaded" width="45%">
 </p>
 
 *Empty form · Saved exercise loaded from a JSON preset*
