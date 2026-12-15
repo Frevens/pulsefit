@@ -473,11 +473,21 @@ class BottomFrame(customtkinter.CTkFrame):
                 top_frame.set_timer(format_duration(exercise.workout_duration))
 
     def clear_form(self):
-        self.name_entry.delete(0, "end")
-        self.workout_duration_entry.delete(0, "end")
-        self.get_ready_entry.delete(0, "end")
-        self.rest_duration_entry.delete(0, "end")
-        self.sets_entry.delete(0, "end")
+        # Clicking a CTkButton does not take keyboard focus away from an entry,
+        # and CTkEntry only restores its placeholder on focus out. Move focus
+        # off the form first so the default placeholder text comes back.
+        self.clear_button.focus_set()
+        for entry in (
+            self.name_entry,
+            self.workout_duration_entry,
+            self.get_ready_entry,
+            self.rest_duration_entry,
+            self.sets_entry,
+        ):
+            entry.delete(0, "end")
+            # Re-applying placeholder_text also restores the placeholder for
+            # entries that were populated programmatically and never focused.
+            entry.configure(placeholder_text=entry.cget("placeholder_text"))
         self.clear_field_highlights()
 
     def highlight_missing_fields(self, missing_fields):
