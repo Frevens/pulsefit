@@ -9,6 +9,10 @@
 PulseFit is a lightweight desktop interval timer for workouts, built with Python and CustomTkinter.
 Configure a get-ready countdown, a workout duration, a rest period, and the number of sets — then let the app call the phases while you focus on training. Exercises can be saved as reusable JSON presets.
 
+## Motivation
+
+I wanted to create my own set of workout routines while keeping things simple. More ideas came up while developing the timer, but this project will remain small.
+
 ## Screenshots
 
 <p align="center">
@@ -31,7 +35,57 @@ Each exercise runs through a simple set of phases:
 
 `GET READY → WORKOUT 1 → REST → WORKOUT 2 → REST → … → WORKOUT N → DONE`
 
-## Saving and Loading Exercises
+## Quick Start
+
+**Prerequisites:** Python 3.12 or newer.
+
+Clone the repository and move into the project folder:
+
+```bash
+git clone https://github.com/Frevens/pulsefit.git
+cd pulsefit
+```
+
+Create and activate a virtual environment.
+
+On Linux, macOS, or WSL:
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+```
+
+On Windows:
+
+```bash
+python -m venv venv
+venv\Scripts\activate
+```
+
+Install dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+Run the application:
+
+```bash
+python main.py
+```
+
+## Usage
+
+1. Enter a **Name** for the exercise.
+2. Set **Get Ready**: how long you need to get into position before the first set.
+3. Set **Workout Duration**: how long each set lasts.
+4. Set **Rest**: the break between sets to catch your breath.
+5. Set **Sets**: how many times you want to repeat the exercise.
+6. Click **Start**.
+
+All times are entered in **seconds**. During a workout, use **Pause** / **Resume** to control the clock, or **Cancel** to stop and reset it. The top panel shows the current phase (Get Ready, Workout, Rest, or Done), the timer, and the set progress (`Set X/N`).
+
+### Saving and Loading Exercises
 
 There is no "New Exercise" button — an exercise is just the form in the bottom panel, and saving it creates the preset.
 
@@ -113,47 +167,6 @@ pulsefit/
 * Pytest for testing
 * Ruff and Black for linting and formatting
 
-## Installation
-
-**Prerequisites:** Python 3.12 or newer.
-
-Clone the repository and move into the project folder:
-
-```bash
-git clone https://github.com/Frevens/pulsefit.git
-cd pulsefit
-```
-
-Create a virtual environment:
-
-```bash
-python3 -m venv venv
-```
-
-Activate it on Linux, macOS, or WSL:
-
-```bash
-source venv/bin/activate
-```
-
-On Windows:
-
-```bash
-venv\Scripts\activate
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Run the application:
-
-```bash
-python main.py
-```
-
 ## Testing
 
 PulseFit uses [pytest](https://pytest.org/) for its test suite. Run it from the project root:
@@ -196,7 +209,7 @@ This is a personal learning project, and the code is not licensed for reuse (see
 
 - **Found a bug?** Open an issue with the steps to reproduce it and your Python version.
 - **Have an idea?** Suggestions are welcome in the issues.
-- **Pull requests:** Please open an issue first — I'm not accepting code contributions by default.
+- **Pull requests:** Please open an issue first — I want to finish the app and show what I had in mind before accepting code contributions by default.
 
 ## Acknowledgments
 
